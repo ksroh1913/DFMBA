@@ -246,6 +246,37 @@ def plot_paths(P, summ, bands, panels, path):
     plt.close(fig)
 
 
+def plot_drivers(summ, panels, path):
+    """동인별로 하나씩 더했을 때 M1 대비 RMSE 비율. 1 보다 작으면 나아짐, 진한 색은 DM 검정 p < 0.05."""
+    sets = [s for s in summ["묶음"].unique() if s.startswith("M1+")]
+    fig, axes = plt.subplots(len(panels), 2, figsize=(12, 0.42 * len(sets) * len(panels) + 1.6), squeeze=False)
+    for i, panel in enumerate(panels):
+        for j, m in enumerate(models()):
+            a = axes[i][j]
+            s = summ[(summ["패널"] == panel) & (summ["모형"] == m)].set_index("묶음").loc[sets]
+            ratio = s["M1대비_RMSE비율"].values
+            sig = s["DM_p"].values < 0.05
+            colors = [("#1f5fae" if r < 1 else "#c0533a") if g else ("#9cbbe3" if r < 1 else "#e7b2a5")
+                      for r, g in zip(ratio, sig)]
+            y = np.arange(len(sets))[::-1]
+            a.barh(y, ratio - 1, left=1, color=colors, height=0.62)
+            a.axvline(1, color=INK, lw=1)
+            for yy, r, yrs in zip(y, ratio, s["M1보다_나은연도"].values):
+                a.text(r + (0.01 if r >= 1 else -0.01), yy, f"{r:.2f}  ({yrs})", va="center",
+                       ha="left" if r >= 1 else "right", fontsize=8.5, color=INK)
+            a.set_yticks(y)
+            a.set_yticklabels([x.replace("M1+", "+ ") for x in sets], fontsize=9)
+            lo, hi = min(ratio.min(), 0.85), max(ratio.max(), 1.15)
+            a.set_xlim(lo - 0.12, hi + 0.12)
+            a.set_title(f"{panel} · {m}  (M1 RMSE {s['RMSE'].iloc[0] / ratio[0]:.2f}%p)", loc="left", fontsize=11)
+            a.grid(axis="y", visible=False)
+    fig.suptitle("가격 관성(M1)에 동인을 하나씩 더했을 때의 RMSE 비율 — 1보다 작으면 개선, 진한 색은 DM p<0.05, (M1보다 나은 연도)",
+                 x=0.01, ha="left", fontsize=12.5, fontweight="bold")
+    fig.tight_layout(rect=(0, 0, 1, 0.95))
+    fig.savefig(path, dpi=150)
+    plt.close(fig)
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--xlsx", help="전처리 엑셀 (기본: 가장 최근 데이터취합_전처리_*.xlsx)")
@@ -271,6 +302,8 @@ def main():
     plot_yearly(yearly, summ, panels, os.path.join(args.out, "R01_연도별RMSE.png"))
     plot_errors(P, summ, bands, panels, os.path.join(args.out, "R02_오차분포.png"))
     plot_paths(P, summ, bands, panels, os.path.join(args.out, "R03_실제vs예측.png"))
+    if args.by_driver:
+        plot_drivers(summ, panels, os.path.join(args.out, "R04_동인별비교.png"))
     pd.set_option("display.width", 250)
     print(summ.round(3).to_string(index=False))
     print(bands.round(2).to_string(index=False))
