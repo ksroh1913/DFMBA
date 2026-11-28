@@ -1,0 +1,259 @@
+<!doctype html>
+<html lang="ko">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>종속변수와 설명변수</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/* 레이아웃: 상단 고정 조작줄 + y 기준 띠 + 변수 카드(왼쪽 이중축 시계열, 오른쪽 산점도) 격자 */
+:root {
+  --bg: #f5f7f9; --surface: #ffffff; --fg: #16202b; --muted: #5c6b7a; --line: #dde3ea; --grid: #edf1f5;
+  --accent: #1f5fae; --y: #d0642c; --x: #1f5fae; --test: rgba(31, 95, 174, 0.06); --zero: #b9c3cd;
+  --font-body: "IBM Plex Sans KR", "Apple SD Gothic Neo", "Malgun Gothic", system-ui, sans-serif;
+  --font-data: "IBM Plex Mono", ui-monospace, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0f151c; --surface: #161e27; --fg: #e4eaf0; --muted: #91a0b0; --line: #26313d; --grid: #1d2732;
+    --accent: #6ea8ec; --y: #ee8a52; --x: #6ea8ec; --test: rgba(110, 168, 236, 0.08); --zero: #3a4756; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0f151c; --surface: #161e27; --fg: #e4eaf0; --muted: #91a0b0; --line: #26313d; --grid: #1d2732;
+  --accent: #6ea8ec; --y: #ee8a52; --x: #6ea8ec; --test: rgba(110, 168, 236, 0.08); --zero: #3a4756; color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--fg); font-family: var(--font-body); font-size: 14px; line-height: 1.5; }
+.wrap { max-width: 1480px; margin: 0 auto; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+header.top { padding-block: 26px 14px; display: grid; gap: 6px; }
+h1 { margin: 0; font-size: 1.55rem; letter-spacing: -0.01em; }
+.sub { margin: 0; color: var(--muted); max-width: 80ch; }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 0.8rem; color: var(--muted); }
+.legend i { display: inline-block; width: 18px; height: 3px; vertical-align: middle; margin-right: 6px; border-radius: 2px; }
+.bar { position: sticky; top: 0; z-index: 5; background: var(--surface); border-block: 1px solid var(--line); }
+.bar .wrap { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; padding-block: 10px; }
+.field { display: flex; align-items: center; gap: 6px; font-size: 0.8rem; color: var(--muted); }
+select, input[type="search"] { font: inherit; font-size: 0.85rem; color: var(--fg); background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 5px 8px; }
+input[type="search"] { width: 160px; }
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
+.seg button { font: inherit; font-size: 0.8rem; border: 0; background: transparent; color: var(--fg); padding: 5px 10px; cursor: pointer; }
+.seg button + button { border-left: 1px solid var(--line); }
+.seg button[aria-pressed="true"] { background: var(--fg); color: var(--bg); }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip { font: inherit; font-size: 0.78rem; border: 1px solid var(--line); background: transparent; color: var(--fg); border-radius: 999px; padding: 3px 10px; cursor: pointer; }
+.chip[aria-pressed="true"] { background: var(--fg); color: var(--bg); border-color: var(--fg); }
+.chip:focus-visible, select:focus-visible, input:focus-visible, .seg button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.count { margin-left: auto; font-size: 0.8rem; color: var(--muted); font-family: var(--font-data); }
+
+.yband { margin-block: 16px 4px; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; display: grid; gap: 4px; }
+.yband .t { font-weight: 600; }
+.yband .s { font-size: 0.78rem; color: var(--muted); }
+section.drv { margin-block: 22px; }
+section.drv > h2 { margin: 0 0 10px; font-size: 1rem; font-weight: 600; }
+section.drv > h2 small { font-weight: 400; color: var(--muted); font-size: 0.8rem; margin-left: 8px; }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 560px), 1fr)); gap: 10px; }
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; display: grid; gap: 6px; min-width: 0; }
+.card .head { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: baseline; }
+.card .vid { font-family: var(--font-data); font-size: 0.75rem; color: var(--x); }
+.card .ttl { font-weight: 600; font-size: 0.9rem; overflow-wrap: anywhere; }
+.card .how { font-size: 0.78rem; color: var(--x); }
+.card .meta { display: flex; flex-wrap: wrap; gap: 4px; font-size: 0.7rem; color: var(--muted); }
+.card .meta span { border: 1px solid var(--line); border-radius: 4px; padding: 0 5px; }
+.card .meta b { font-family: var(--font-data); font-weight: 500; color: var(--fg); }
+.card .charts { display: grid; grid-template-columns: minmax(0, 2.1fr) minmax(0, 1fr); gap: 8px; }
+.card svg { width: 100%; height: auto; display: block; }
+.card .foot { font-size: 0.66rem; color: var(--muted); font-family: var(--font-data); overflow-wrap: anywhere; }
+svg text { fill: var(--muted); font-family: var(--font-data); font-size: 9px; }
+svg .gl { stroke: var(--grid); }
+svg .z { stroke: var(--zero); }
+svg .test { fill: var(--test); }
+svg .lx { fill: none; stroke: var(--x); stroke-width: 1.5; }
+svg .ly { fill: none; stroke: var(--y); stroke-width: 1.5; }
+svg .lyo { fill: none; stroke: var(--muted); stroke-width: 0.6; opacity: 0.35; }
+svg .pt { fill: var(--x); opacity: 0.45; }
+svg .ptt { fill: var(--y); opacity: 0.6; }
+svg .ax { fill: var(--muted); }
+.empty { color: var(--muted); padding: 40px 0; text-align: center; }
+footer { color: var(--muted); font-size: 0.75rem; padding-block: 20px 40px; border-top: 1px solid var(--line); margin-top: 24px; display: grid; gap: 5px; max-width: 110ch; }
+@media (max-width: 640px) { .card .charts { grid-template-columns: minmax(0, 1fr); } .count { margin-left: 0; } }
+</style>
+
+<div class="wrap">
+  <header class="top">
+    <h1>종속변수와 설명변수</h1>
+    <p class="sub">종속변수는 t월 말 기준 향후 6개월 월세 변화율 g = 100 × (R(t+5) / R(t−1) − 1)입니다. 설명변수는 모델에 들어간 전처리 값 그대로입니다(2차 시트, 공표 시차 반영, 가격 관성 M1 + 구조요인 M2). 두 값 모두 같은 결정월 t에 맞춰 그렸습니다.</p>
+    <div class="legend"><span><i style="background:var(--x)"></i>설명변수 x (왼쪽 축)</span><span><i style="background:var(--y)"></i>종속변수 y (오른쪽 축)</span><span><i style="background:var(--test);height:10px"></i>시험 구간 2021~</span><span>산점도: 가로 x, 세로 y · 주황 점 = 시험 구간</span></div>
+  </header>
+</div>
+<div class="bar">
+  <div class="wrap">
+    <div class="seg" id="panel" role="group" aria-label="패널"></div>
+    <label class="field" for="region">지역 <select id="region"></select></label>
+    <div class="seg" id="sets" role="group" aria-label="묶음"><button data-set="all" aria-pressed="true">전체</button><button data-set="M1" aria-pressed="false">M1 가격 관성</button><button data-set="M2" aria-pressed="false">M2 구조요인</button></div>
+    <div class="seg" id="order" role="group" aria-label="정렬"><button data-o="driver" aria-pressed="true">동인순</button><button data-o="corr" aria-pressed="false">상관 큰 순</button></div>
+    <div class="chips" id="drivers" role="group" aria-label="동인"></div>
+    <label class="field" for="q"><input type="search" id="q" placeholder="변수명·ID 검색"></label>
+    <span class="count" id="count"></span>
+  </div>
+</div>
+<div class="wrap">
+  <div class="yband" id="yband"></div>
+  <main id="main"></main>
+  <footer>
+    <div>상관(r): <b>전체</b>는 지역을 합친 표본, <b>지역내</b>는 지역마다 평균을 뺀 뒤 계산한 값입니다. 모델에는 지역 고정효과가 들어가므로 지역내 r 이 모델이 쓰는 관계에 더 가깝습니다. 두 값 모두 분석 표본 전체(학습+시험) 기준이라 예측력과는 다릅니다.</div>
+    <div>‘지역 평균’은 지역별 값을 달마다 평균한 것입니다. 전국 공통 변수(금리·물가 등)는 모든 지역 값이 같습니다.</div>
+    <div id="src"></div>
+  </footer>
+</div>
+
+<script type="application/json" id="data">__DATA__</script>
+<script>
+(function () {
+  const D = JSON.parse(document.getElementById('data').textContent);
+  const PL = { '17시도': '17개 시도', '서울25구': '서울 25개 구' };
+  const AVG = '지역 평균';
+  const state = { panel: D.panels[0].name, region: '서울', set: 'all', order: 'driver', drivers: new Set(D.drivers), q: '' };
+  try { const s = JSON.parse(localStorage.getItem('fc-board') || '{}'); if (D.panels.some(p => p.name === s.panel)) state.panel = s.panel; if (s.region) state.region = s.region; if (s.order) state.order = s.order; } catch (e) {}
+  const save = () => { try { localStorage.setItem('fc-board', JSON.stringify({ panel: state.panel, region: state.region, order: state.order })); } catch (e) {} };
+  const P = () => D.panels.find(p => p.name === state.panel);
+  const toT = m => { const [y, mo] = m.split('-'); return +y * 12 + (+mo - 1); };
+  const TEST = toT(D.test_start);
+  const fmt = v => { const a = Math.abs(v); return v.toLocaleString('ko-KR', { maximumFractionDigits: a >= 1000 ? 0 : a >= 10 ? 1 : a >= 1 ? 2 : 3 }); };
+  const compact = v => { const a = Math.abs(v); if (a >= 1e6) return (v / 1e6).toFixed(1) + 'M'; if (a >= 1e4) return Math.round(v / 1e3) + 'k'; return fmt(v); };
+
+  function avg(seriesByRegion, regions) {
+    const n = seriesByRegion[regions[0]].length, out = [];
+    for (let i = 0; i < n; i++) { let s = 0, c = 0; regions.forEach(r => { const v = seriesByRegion[r][i]; if (v != null) { s += v; c++; } }); out.push(c ? s / c : null); }
+    return out;
+  }
+  function pick(s, p) {
+    if (s['전체']) return s['전체'];
+    return state.region === AVG ? avg(s, p.regions) : s[state.region];
+  }
+  function ticks(lo, hi, n) {
+    if (lo === hi) { lo -= 1; hi += 1; }
+    const raw = (hi - lo) / n, mag = Math.pow(10, Math.floor(Math.log10(raw)));
+    const st = [1, 2, 2.5, 5, 10].map(k => k * mag).find(s => s >= raw);
+    const out = []; for (let v = Math.ceil(lo / st) * st; v <= hi + st * 1e-9; v += st) out.push(+v.toFixed(10));
+    return out;
+  }
+  function range(vals) {
+    const f = vals.filter(v => v != null); if (!f.length) return null;
+    let lo = Math.min(...f), hi = Math.max(...f); const t = ticks(lo, hi, 3);
+    lo = Math.min(lo, t[0]); hi = Math.max(hi, t[t.length - 1]); if (lo === hi) { lo -= 1; hi += 1; }
+    return { lo, hi, t };
+  }
+  function path(T, vals, sx, sy) {
+    let d = '', pen = false;
+    vals.forEach((v, i) => { if (v == null) { pen = false; return; } d += (pen ? 'L' : 'M') + sx(T[i]).toFixed(1) + ' ' + sy(v).toFixed(1); pen = true; });
+    return d;
+  }
+
+  // 이중축 시계열: x 왼쪽, y 오른쪽
+  let clipN = 0;
+  function timeChart(T, x, y, yOthers, W = 420, H = 150) {
+    const L = 38, Rr = 34, Tp = 8, B = 16;
+    const t0 = T[0], t1 = T[T.length - 1];
+    const sx = t => L + (t - t0) / (t1 - t0) * (W - L - Rr);
+    const rx = range(x), ry = range(y);   // 다른 지역 선은 선택 지역의 눈금 안에서만 보인다
+    const clip = 'c' + (++clipN);
+    let s = `<svg viewBox="0 0 ${W} ${H}" aria-hidden="true"><defs><clipPath id="${clip}"><rect x="${L}" y="${Tp}" width="${W - L - Rr}" height="${H - Tp - B}"/></clipPath></defs><rect class="test" x="${sx(Math.max(TEST, t0))}" y="${Tp}" width="${sx(t1) - sx(Math.max(TEST, t0))}" height="${H - Tp - B}"/>`;
+    if (ry) {
+      const sy = v => Tp + (1 - (v - ry.lo) / (ry.hi - ry.lo)) * (H - Tp - B);
+      ry.t.forEach(v => { s += `<line class="${v === 0 ? 'z' : 'gl'}" x1="${L}" x2="${W - Rr}" y1="${sy(v)}" y2="${sy(v)}"/><text x="${W - Rr + 4}" y="${sy(v) + 3}" style="fill:var(--y)">${compact(v)}</text>`; });
+      (yOthers || []).forEach(o => { s += `<path class="lyo" clip-path="url(#${clip})" d="${path(T, o, sx, sy)}"/>`; });
+      s += `<path class="ly" d="${path(T, y, sx, sy)}"/>`;
+    }
+    if (rx) {
+      const sy = v => Tp + (1 - (v - rx.lo) / (rx.hi - rx.lo)) * (H - Tp - B);
+      rx.t.forEach(v => { s += `<text x="${L - 4}" y="${sy(v) + 3}" text-anchor="end" style="fill:var(--x)">${compact(v)}</text>`; });
+      s += `<path class="lx" d="${path(T, x, sx, sy)}"/>`;
+    }
+    for (let yr = Math.ceil(t0 / 12); yr * 12 <= t1; yr += 2) s += `<text x="${sx(yr * 12)}" y="${H - 3}" text-anchor="middle">${String(yr).slice(2)}</text>`;
+    return s + '</svg>';
+  }
+  function scatter(T, x, y) {
+    const W = 200, H = 150, L = 34, Rr = 6, Tp = 8, B = 16;
+    const pts = x.map((v, i) => [v, y[i], T[i]]).filter(p => p[0] != null && p[1] != null);
+    if (pts.length < 3) return `<svg viewBox="0 0 ${W} ${H}"><text x="${W / 2}" y="${H / 2}" text-anchor="middle">값 부족</text></svg>`;
+    const rx = range(pts.map(p => p[0])), ry = range(pts.map(p => p[1]));
+    const sx = v => L + (v - rx.lo) / (rx.hi - rx.lo) * (W - L - Rr), sy = v => Tp + (1 - (v - ry.lo) / (ry.hi - ry.lo)) * (H - Tp - B);
+    let s = `<svg viewBox="0 0 ${W} ${H}" aria-hidden="true">`;
+    ry.t.forEach(v => { s += `<line class="${v === 0 ? 'z' : 'gl'}" x1="${L}" x2="${W - Rr}" y1="${sy(v)}" y2="${sy(v)}"/><text x="${L - 4}" y="${sy(v) + 3}" text-anchor="end" style="fill:var(--y)">${compact(v)}</text>`; });
+    [rx.t[0], rx.t[rx.t.length - 1]].forEach((v, i) => { s += `<text x="${sx(v)}" y="${H - 3}" text-anchor="${i ? 'end' : 'start'}" style="fill:var(--x)">${compact(v)}</text>`; });
+    pts.forEach(p => { s += `<circle class="${p[2] >= TEST ? 'ptt' : 'pt'}" cx="${sx(p[0]).toFixed(1)}" cy="${sy(p[1]).toFixed(1)}" r="1.9"/>`; });
+    // 최소제곱 직선
+    const n = pts.length, mx = pts.reduce((a, p) => a + p[0], 0) / n, my = pts.reduce((a, p) => a + p[1], 0) / n;
+    const sxx = pts.reduce((a, p) => a + (p[0] - mx) ** 2, 0), sxy = pts.reduce((a, p) => a + (p[0] - mx) * (p[1] - my), 0);
+    if (sxx > 0) { const b = sxy / sxx, a0 = my - b * mx; s += `<line x1="${sx(rx.lo)}" y1="${sy(a0 + b * rx.lo)}" x2="${sx(rx.hi)}" y2="${sy(a0 + b * rx.hi)}" stroke="var(--fg)" stroke-width="1" stroke-dasharray="3 3" opacity="0.6"/>`; }
+    const r = sxy / Math.sqrt(sxx * pts.reduce((a, p) => a + (p[1] - my) ** 2, 0));
+    s += `<text x="${W - Rr}" y="${Tp + 9}" text-anchor="end" style="fill:var(--fg)">r ${isFinite(r) ? r.toFixed(2) : '–'}</text>`;
+    return s + '</svg>';
+  }
+
+  // 조작줄
+  const panelEl = document.getElementById('panel');
+  panelEl.innerHTML = D.panels.map(p => `<button data-p="${p.name}" aria-pressed="false">${PL[p.name] || p.name}</button>`).join('');
+  panelEl.onclick = e => { const b = e.target.closest('button'); if (b) { state.panel = b.dataset.p; save(); render(); } };
+  const sel = document.getElementById('region');
+  sel.onchange = () => { state.region = sel.value; save(); render(); };
+  document.getElementById('sets').onclick = e => { const b = e.target.closest('button'); if (b) { state.set = b.dataset.set; render(); } };
+  document.getElementById('order').onclick = e => { const b = e.target.closest('button'); if (b) { state.order = b.dataset.o; save(); render(); } };
+  const chips = document.getElementById('drivers');
+  chips.innerHTML = `<button class="chip" data-d="all" aria-pressed="true">전체</button>` + D.drivers.map(d => `<button class="chip" data-d="${d}" aria-pressed="false">${d.split(' ')[0]} ${d.split(' ')[1] || ''}</button>`).join('');
+  chips.onclick = e => {
+    const b = e.target.closest('.chip'); if (!b) return; const id = b.dataset.d, n = D.drivers.length;
+    if (id === 'all') state.drivers = new Set(D.drivers);
+    else if (state.drivers.size === n) state.drivers = new Set([id]);
+    else { state.drivers.has(id) ? state.drivers.delete(id) : state.drivers.add(id); if (!state.drivers.size) state.drivers = new Set(D.drivers); }
+    render();
+  };
+  const qEl = document.getElementById('q');
+  qEl.oninput = () => { state.q = qEl.value.trim().toLowerCase(); render(); };
+  document.getElementById('src').textContent = '자료: ' + D.source + ' · ml/run_baseline.py 의 가공 그대로 (ml_박준우/exp/build_feature_charts.py 로 생성)';
+
+  function render() {
+    const p = P();
+    const opts = [AVG].concat(p.regions);
+    if (!opts.includes(state.region)) state.region = p.regions.includes('서울') ? '서울' : (p.regions.includes('강남구') ? '강남구' : AVG);
+    sel.innerHTML = opts.map(r => `<option>${r}</option>`).join(''); sel.value = state.region;
+    panelEl.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.p === state.panel)));
+    document.querySelectorAll('#sets button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.set === state.set)));
+    document.querySelectorAll('#order button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.o === state.order)));
+    const all = state.drivers.size === D.drivers.length;
+    chips.querySelectorAll('.chip').forEach(b => b.setAttribute('aria-pressed', b.dataset.d === 'all' ? String(all) : String(!all && state.drivers.has(b.dataset.d))));
+
+    const T = p.months.map(toT);
+    const y = state.region === AVG ? avg(p.y, p.regions) : p.y[state.region];
+    const others = p.regions.filter(r => r !== state.region).map(r => p.y[r]);
+    const yf = y.filter(v => v != null);
+    document.getElementById('yband').innerHTML = `<div class="t">종속변수 y · 향후 6개월 월세 변화율 (%) — ${state.region}</div>
+      <div class="s">${p.months[0]} ~ ${p.months[p.months.length - 1]} · 평균 ${fmt(yf.reduce((a, b) => a + b, 0) / yf.length)}% · 최저 ${fmt(Math.min(...yf))}% · 최고 ${fmt(Math.max(...yf))}% · 회색 선은 다른 지역</div>
+      <div>${timeChart(T, y.map(() => null), y, others, 1000, 170)}</div>`;
+
+    let list = p.features.filter(f => state.drivers.has(f.driver) && (state.set === 'all' || f.set === state.set) &&
+      (!state.q || (f.f + ' ' + f.label + ' ' + f.how).toLowerCase().includes(state.q)));
+    document.getElementById('count').textContent = `${list.length} / ${p.features.length}개 변수`;
+    const main = document.getElementById('main');
+    if (!list.length) { main.innerHTML = '<p class="empty">조건에 맞는 변수가 없습니다. 검색어를 지우거나 묶음·동인을 ‘전체’로 바꿔 보세요.</p>'; return; }
+    const card = f => {
+      const x = pick(f.s, p);
+      const r = v => v == null ? '–' : v.toFixed(2);
+      return `<article class="card"><div class="head"><span class="vid">${f.v}</span><span class="ttl">${f.label}</span><span class="how">${f.how}</span></div>
+        <div class="meta"><span>${f.set}</span><span>${f.driver}</span><span>${f.common ? '전국 공통' : (p.name === '17시도' ? '시도별' : (f.f.startsWith('서울_') ? '서울시 값' : '구별'))}</span>
+        <span>r 전체 <b>${r(f.r)}</b></span><span>r 지역내 <b>${r(f.r_in)}</b></span>${f.miss ? `<span>결측 ${(f.miss * 100).toFixed(0)}%</span>` : ''}</div>
+        <div class="charts">${timeChart(T, x, y)}${scatter(T, x, y)}</div><div class="foot">${f.f}</div></article>`;
+    };
+    if (state.order === 'corr') {
+      list = list.slice().sort((a, b) => Math.abs(b.r_in || 0) - Math.abs(a.r_in || 0));
+      main.innerHTML = `<section class="drv"><h2>지역내 상관이 큰 순<small>|r 지역내| 내림차순</small></h2><div class="grid">${list.map(card).join('')}</div></section>`;
+    } else {
+      main.innerHTML = D.drivers.filter(d => list.some(f => f.driver === d)).map(d => {
+        const g = list.filter(f => f.driver === d);
+        return `<section class="drv"><h2>${d}<small>${g.length}개</small></h2><div class="grid">${g.map(card).join('')}</div></section>`;
+      }).join('');
+    }
+  }
+  render();
+})();
+</script>
