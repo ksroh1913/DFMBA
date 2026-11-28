@@ -3,3 +3,4 @@ __pycache__/
 output/exp/*/예측값.csv
 output/reg/예측값.csv
 output/reg_driver/예측값.csv
+output/reg_window/*/예측값.csv

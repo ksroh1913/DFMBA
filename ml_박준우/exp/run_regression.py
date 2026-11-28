@@ -18,6 +18,7 @@
 
   python ml_박준우/exp/run_regression.py
   python ml_박준우/exp/run_regression.py --by-driver
+  python ml_박준우/exp/run_regression.py --window 4     # 학습을 최근 4년(48개월)으로 굴리는 롤링 창
 
 출력 (ml_박준우/output/reg/)
   성과_요약.csv     묶음 x 모형별 RMSE·MAE·방향일치율, 같은 모형 M1 대비 비율, 나은 연도, DM 검정
@@ -78,13 +79,23 @@ def make_sets(m1, m2, by_driver):
     return sets
 
 
-def run_panel(name, sheet, ycol, xlsx, by_driver):
+def train_start(cutoff, window):
+    """롤링 창의 첫 결정월. window 년이면 cutoff 를 포함해 window x 12 개월. 0 이면 확장 창(처음부터)."""
+    if not window:
+        return 0
+    y, m = divmod(cutoff, 100)
+    k = y * 12 + (m - 1) - (window * 12 - 1)
+    return (k // 12) * 100 + k % 12 + 1
+
+
+def run_panel(name, sheet, ycol, xlsx, by_driver, window=0):
     d, m1, m2, _ = R.build({}, R.read_sheet(xlsx, sheet), ycol)
     regions = pd.get_dummies(d["region"], prefix="지역").astype(float)
     sets = make_sets(m1, m2, by_driver)
     recs = []
     for yr in rb.TEST_YEARS:
-        tr = d[d.month <= (yr - 1) * 100 + 7]
+        cutoff = (yr - 1) * 100 + 7
+        tr = d[(d.month <= cutoff) & (d.month >= train_start(cutoff, window))]
         te = d[(d.month >= yr * 100 + 1) & (d.month <= yr * 100 + 12)]
         if te.empty:
             continue
@@ -281,14 +292,15 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--xlsx", help="전처리 엑셀 (기본: 가장 최근 데이터취합_전처리_*.xlsx)")
     ap.add_argument("--by-driver", action="store_true", help="구조요인을 동인별로 하나씩 더한 묶음도 돌린다")
+    ap.add_argument("--window", type=int, default=0, help="학습 창 길이(년). 0 이면 확장 창(기본, 기준 모형과 같음)")
     ap.add_argument("--out", default=OUT)
     args = ap.parse_args()
     xlsx = os.path.join(R.BASE, args.xlsx) if args.xlsx and not os.path.isabs(args.xlsx) else (args.xlsx or rb.latest_xlsx())
     os.makedirs(args.out, exist_ok=True)
-    print(f"입력: {os.path.basename(xlsx)} → {args.out}")
+    print(f"입력: {os.path.basename(xlsx)} → {args.out} · 학습 창: {f'{args.window}년 롤링' if args.window else '확장'}")
     allp = []
     for name, (sheet, ycol) in rb.PANELS.items():
-        p, counts = run_panel(name, sheet, ycol, xlsx, args.by_driver)
+        p, counts = run_panel(name, sheet, ycol, xlsx, args.by_driver, args.window)
         allp.append(p)
         print(f"  {name}: " + ", ".join(f"{k} {v}개" for k, v in counts.items()))
     P = pd.concat(allp, ignore_index=True)
