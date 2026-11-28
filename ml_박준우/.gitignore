@@ -1,3 +1,4 @@
 _cache/
 __pycache__/
 output/exp/*/예측값.csv
+output/reg/예측값.csv
