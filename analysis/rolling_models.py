@@ -45,6 +45,8 @@ def first_full(h, W, y0):
     return pd.Period(y0, "M") + 12 * W - 1 + h
 MIN_POS = 5
 EVENT_THR = 1.0
+THR_UP = float(os.environ.get("THR_UP", EVENT_THR))      # 해외 패널 등 임계가 다른 자료용 (환경변수). 기본은 ±1
+THR_DN = float(os.environ.get("THR_DN", -EVENT_THR))
 SEED = 10
 
 
@@ -95,8 +97,8 @@ def models_for(task, quick, tune=(), gap_rows=0, test_rows=None):
     return out
 
 
-def load(start):
-    df = pd.read_csv(VALUES, encoding="utf-8-sig")
+def load(start, values=None):
+    df = pd.read_csv(values or VALUES, encoding="utf-8-sig")
     df["결정월"] = pd.PeriodIndex(df["결정월"], freq="M")
     expl = [c for c in df.columns[11:]]
     mom = ["past1", "past3", "past6"]
@@ -152,7 +154,7 @@ def run(h, windows, start, quick, df, X, feats, tune=(), step=1):
                 note_params(m, "reg", nm, W, t)
                 note_fit(m, "reg", nm, W, t, Xtr, ytr)
                 rows.append(pd.DataFrame({**base, "task": "reg", "model": nm, "pred": m.predict(X.loc[te, feats[fs]].values)}))
-            for ev, ybin_all in (("up", (y_all >= EVENT_THR)), ("dn", (y_all <= -EVENT_THR))):
+            for ev, ybin_all in (("up", (y_all >= THR_UP)), ("dn", (y_all <= THR_DN))):
                 ybin_tr = ybin_all.loc[tr].values.astype(int)
                 ybin_te = ybin_all[te].values.astype(int)
                 clim = float(ybin_tr.mean())
@@ -214,12 +216,13 @@ def main():
     ap.add_argument("--tune", nargs="*", default=[], help="학습창 안 중첩 시계열 CV 로 격자 선택할 모형 이름 (RF ET XGB Logit)")
     ap.add_argument("--step", type=int, default=1, help="평가 결정월 간격(개월). 튜닝 실행 시간 절약용")
     ap.add_argument("--tag", default="", help="출력 폴더 접미사 (예: _tuned)")
+    ap.add_argument("--values", default=None, help="학습 데이터 CSV (기본: 모형입력표_10차_values.csv). 변수 추가 절제 비교용")
     args = ap.parse_args()
     if args.quick:
         args.windows = [w for w in args.windows if w in (2, 5)] or args.windows
     out_dir = OUT + args.tag
     os.makedirs(out_dir, exist_ok=True)
-    df, X, feats, expl = load(args.start)
+    df, X, feats, expl = load(args.start, args.values)
     print(f"자료 {df.shape}, 설명변수 {len(expl)}, 특성(full) {len(feats['full'])}, 예측 기간 {args.horizons}, 학습창 {args.windows}년, 평가 시작 {args.start or '창별 첫 유효월'}"
           + (f", 튜닝 {args.tune} (격자 {[GRIDS[m] for m in args.tune if m in GRIDS]}), 간격 {args.step}개월" if args.tune else ""))
     preds, params, fits = [], [], []
@@ -241,7 +244,7 @@ def main():
     with open(os.path.join(out_dir, "settings.json"), "w", encoding="utf-8") as f:
         json.dump(dict(horizons=args.horizons, windows=args.windows, start=args.start, eval_start=ev_start,
                        start_rule="학습창 W 는 창이 처음 꽉 차는 달 t_W = y0 + 12W − 1 + h 부터 평가(그 전 달은 학습·평가하지 않음). --start 는 하한",
-                       quick=args.quick, event_thr=EVENT_THR, min_pos=MIN_POS, step=args.step,
+                       quick=args.quick, event_thr=(THR_UP, THR_DN), min_pos=MIN_POS, step=args.step,
                        tune=args.tune, grids={m: GRIDS[m] for m in args.tune if m in GRIDS},
                        n_expl=len(expl), features_full=feats["full"], features_ar=feats["ar"], models_reg=list(models_for("reg", True)), models_clf=list(models_for("clf", True)),
                        note="학습 행 = 결정월 s ≤ t−h (정답 확정) 인 직전 W년. 선형: 중앙값 대치+표준화, 트리: 중앙값 대치. "
