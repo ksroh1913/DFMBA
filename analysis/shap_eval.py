@@ -41,7 +41,7 @@ def driver_map(feats, log_path):
             out[f] = "지역 고정효과"
         elif f.startswith("RTMS_"):
             out[f] = "실거래 지수(t−1)"
-        elif k == "V090":
+        elif k in ("V090", "V091", "V092", "V093"):
             out[f] = "정책기조지수"
         else:
             out[f] = str(dm.get(k, "기타"))

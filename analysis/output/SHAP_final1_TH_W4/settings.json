@@ -1,0 +1,16 @@
+{
+ "tag": "_final1_TH",
+ "values": "analysis/output/모형입력표_10차_final1_TH.csv",
+ "W": 4,
+ "평가": [
+  "2021-01",
+  "2026-03"
+ ],
+ "n_months": 63,
+ "배경표본": 100,
+ "thr": [
+  1.0,
+  -1.0
+ ],
+ "방법": "interventional TreeSHAP (shap 0.54.1), 분류는 확률 단위, E1=트리 3종 평균, E2=0.5·E1+0.5·6·past1"
+}

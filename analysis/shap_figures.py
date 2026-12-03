@@ -36,8 +36,8 @@ def label(f, names):
     if f.startswith("R_"):
         return f"지역: {f[2:]}"
     k = f.split("_")[0]
-    if k == "V090":
-        return "V090 정책기조지수(통합)"
+    if k in ("V090", "V091", "V092", "V093"):
+        return f"{k} 정책기조_" + f.split("_")[2].replace("기조", "") + " 12개월"
     nm = SHORT.get(k) or names.get(k, f.split("_")[1] if "_" in f else f)
     nm = re.sub(r"\s+", " ", str(nm))
     return f"{k} {nm[:16]}"
