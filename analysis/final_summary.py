@@ -11,9 +11,9 @@ import os, numpy as np, pandas as pd
 O = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "analysis", "output")
 OUT = os.path.join(O, "최종결과_v5"); os.makedirs(OUT, exist_ok=True)
 RUNS = {"①": "_final1_TH", "②": "_final2_TH", "③": "_final3_TH", "③기준": "_final3base_TH",
-        "①B32": "_final1_TH_B32", "②B32": "_final2_TH_B32", "③B32": "_final3_TH_B32", "②(이전 지수)": "_v3_rtmsin"}
+        "①B32": "_final1_TH_B32", "②B32": "_final2_TH_B32", "③B32": "_final3_TH_B32", "②(이전 지수)": "_v3_rtmsin", "10차": "_10base"}
 DESC = {"①": "실거래+정책 → Y 부동산원", "②": "실거래만 → Y 부동산원", "③": "정책 → Y 실거래 지수", "③기준": "정책 없음 → Y 실거래 지수",
-        "①B32": "① 변수 32개", "②B32": "② 변수 32개", "③B32": "③ 변수 32개", "②(이전 지수)": "② 전 기간 추정 실거래 지수(참고)"}
+        "①B32": "① 변수 32개", "②B32": "② 변수 32개", "③B32": "③ 변수 32개", "②(이전 지수)": "② 전 기간 추정 실거래 지수(참고)", "10차": "중간발표 모형(경제변수 47개만) 재실행"}
 
 
 def ens(tag, W, kind):
@@ -51,7 +51,8 @@ def main():
     # 비교: 같은 타깃끼리 E2(부동산원)·E1(실거래) 월별 MAE 차이, 그리고 각 결과의 최종 결합 vs AR
     comp = []
     pairs = [("①", "②", "E2_트리+추세"), ("③", "③기준", "E1_트리동일가중"), ("①B32", "①", "E2_트리+추세"), ("②B32", "②", "E2_트리+추세"),
-             ("③B32", "③", "E1_트리동일가중"), ("②", "②(이전 지수)", "E2_트리+추세")]
+             ("③B32", "③", "E1_트리동일가중"), ("②", "②(이전 지수)", "E2_트리+추세"),
+             ("①", "10차", "E2_트리+추세"), ("②", "10차", "E2_트리+추세"), ("①B32", "10차", "E2_트리+추세")]
     for W in (4, 5):
         P = {k: ens(t, W, "앙상블예측") for k, t in RUNS.items()}
         for a, b, col in pairs:
@@ -59,7 +60,7 @@ def main():
             m = P[a].merge(P[b], on=["t", "region"], suffixes=("_a", "_b"))
             d = ((m[f"{col}_a"] - m.y_a).abs() - (m[f"{col}_b"] - m.y_b).abs()).groupby(m.t).mean()
             lo, hi = boot(d); comp.append(dict(W=W, 비교=f"{a} − {b}", 모형=col, 월평균MAE차=d.mean(), 하한95=lo, 상한95=hi, 개선달비율=(d < 0).mean(), n개월=len(d)))
-        for k in ("①", "②", "③", "③기준", "①B32", "②B32", "③B32"):
+        for k in ("①", "②", "③", "③기준", "①B32", "②B32", "③B32", "10차"):
             if P.get(k) is None: continue
             p = P[k]
             for col in ("E2_트리+추세", "E1_트리동일가중"):
@@ -70,7 +71,7 @@ def main():
     cb = []
     for W in (4, 5):
         P = {k: ens(t, W, "앙상블예측") for k, t in RUNS.items()}
-        for a, b in [("①", "②"), ("③", "③기준"), ("①B32", "①"), ("②B32", "②"), ("③B32", "③")]:
+        for a, b in [("①", "②"), ("③", "③기준"), ("①B32", "①"), ("②B32", "②"), ("③B32", "③"), ("①", "10차"), ("②", "10차"), ("①B32", "10차")]:
             if P.get(a) is None or P.get(b) is None: continue
             m = P[a].merge(P[b], on=["t", "region"], suffixes=("_a", "_b"))
             for ev in ("up", "dn"):
