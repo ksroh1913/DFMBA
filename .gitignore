@@ -1,0 +1,4 @@
+__pycache__/
+*.pyc
+4_final_model/results/
+.env
